@@ -1,9 +1,27 @@
 import { prisma } from "../lib/prisma.js";
-import { spawn } from "node:child_process"
+import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+import { Bot, InputFile } from "grammy";
 
 let IS_ENCODING: boolean = false;
 let encodingInterval: NodeJS.Timeout | null = null;
+let bot: Bot | null = null;
+
+const getBot = () => {
+    const token = process.env.TELEGRAM_BOT_API;
+    if (!token) {
+        throw new Error("TELEGRAM_BOT_API is not set");
+    }
+    if (!bot) {
+        bot = new Bot(token, {
+            client: {
+                apiRoot: "http://localhost:8081",
+            },
+        });
+    }
+    return bot;
+};
 
 const enqueueEncodingJob = async (hlsDownloadId: number) => {
     return prisma.encodingJob.create({
@@ -53,13 +71,18 @@ const runNextJob = async () => {
         if (claimed.count === 0) return;
 
         try {
-            await encodeVideo(job.hlsDownloadId);
+            const outputPath = await encodeVideo(job.hlsDownloadId);
+            if (!outputPath) {
+                throw new Error(`Encoding produced no output path for job ${job.id}`);
+            }
+            await uploadToTelegram(outputPath);
             await prisma.encodingJob.update({
                 where: {
                     id: job.id
                 },
                 data: {
                     status: "completed",
+                    outputPath,
                 }
             });
         } catch (e) {
@@ -97,18 +120,22 @@ const encodeVideo = async (hlsDownloadId: number) => {
     if (!fileNameWithoutExtension) {
         throw new Error(`Invalid input path: ${inputPath}`);
     }
-    const outputPath = path.join(process.cwd(), "encoded", `${fileNameWithoutExtension}.mp4`);
+    const encodedDir = path.join(process.cwd(), "encoded");
+    fs.mkdirSync(encodedDir, { recursive: true });
+    const outputPath = path.join(encodedDir, `${fileNameWithoutExtension}.mp4`);
 
     const ffmpegArgs = [
+        "-y",
         "-i", inputPath,
-        "-vf", `subtitles='${srtPath}':force_style='FontName=Pyidaungsu,Fontsize=20'`,
+        ...(srtPath ? ["-vf", `subtitles='${srtPath}':force_style='FontName=${process.env.FONT},Fontsize=20'`] : []),
         "-c:v", "libx264",
         "-c:a", "copy",
         "-preset", "fast",
-        "-crf", "22"]
+        "-crf", "22"
+    ];
 
     const ffmpegProcess = spawn("ffmpeg", [...ffmpegArgs, outputPath]);
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<string | undefined>((resolve, reject) => {
         ffmpegProcess.stdout.on("data", (data) => {
             console.log(`FFmpeg stdout: ${data}`);
         });
@@ -125,7 +152,7 @@ const encodeVideo = async (hlsDownloadId: number) => {
         ffmpegProcess.on("close", (code) => {
             if (code === 0) {
                 console.log(`Encoding completed successfully for download ID ${hlsDownloadId}`);
-                resolve();
+                resolve(outputPath);
             } else {
                 reject(new Error(`FFmpeg process exited with code ${code}`));
             }
@@ -153,6 +180,26 @@ const setEncodingCheckInterval = async () => {
             console.error("Error processing encoding queue:", error);
         }
     }, 5000);
+};
+
+const uploadToTelegram = async (filePath: string) => {
+    const channelId = process.env.TELEGRAM_CHANNEL_ID;
+    if (!channelId) {
+        throw new Error("TELEGRAM_CHANNEL_ID is not set");
+    }
+
+    const telegramBot = getBot();
+    try {
+        await telegramBot.api.sendDocument(channelId, new InputFile(filePath));
+    } catch (err) {
+        console.error("Error uploading to Telegram:", err);
+        try {
+            await telegramBot.api.sendMessage(channelId, "Something went wrong while uploading");
+        } catch (notifyErr) {
+            console.error("Error sending failure notification to Telegram:", notifyErr);
+        }
+        throw err;
+    }
 };
 
 export { enqueueEncodingJob, runNextJob, isBusy, setEncodingCheckInterval };
