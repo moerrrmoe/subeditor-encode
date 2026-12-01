@@ -125,13 +125,12 @@ const encodeVideo = async (hlsDownloadId: number) => {
     const outputPath = path.join(encodedDir, `${fileNameWithoutExtension}.mp4`);
 
     const ffmpegArgs = [
-        "-y",
         "-i", inputPath,
-        ...(srtPath ? ["-vf", `subtitles='${srtPath}':force_style='FontName=${process.env.FONT},Fontsize=20'`] : []),
+        "-vf", `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=20'`,
         "-c:v", "libx264",
         "-c:a", "copy",
         "-preset", "fast",
-        "-crf", "22"
+        "-crf", "22",
     ];
 
     const ffmpegProcess = spawn("ffmpeg", [...ffmpegArgs, outputPath]);
