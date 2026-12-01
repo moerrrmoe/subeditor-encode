@@ -202,4 +202,18 @@ const uploadToTelegram = async (filePath: string) => {
     }
 };
 
+export const testSendMessage = async () => {
+    const telegramBot = getBot();
+    const channelId = process.env.TELEGRAM_CHANNEL_ID;
+    if (!channelId) {
+        throw new Error("TELEGRAM_CHANNEL_ID is not set");
+    }
+    try {
+        await telegramBot.api.sendMessage(channelId, "Test message");
+    } catch (err) {
+        console.error("Error sending test message:", err);
+        throw err;
+    }
+};
+
 export { enqueueEncodingJob, runNextJob, isBusy, setEncodingCheckInterval };
