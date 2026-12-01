@@ -125,8 +125,10 @@ const encodeVideo = async (hlsDownloadId: number) => {
     const outputPath = path.join(encodedDir, `${fileNameWithoutExtension}.mp4`);
 
     const ffmpegArgs = [
+        "-y",
+        "-nostdin",
         "-i", inputPath,
-        "-vf", `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=20'`,
+        "-vf", `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=24'`,
         "-c:v", "libx264",
         "-c:a", "copy",
         "-preset", "fast",
