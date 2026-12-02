@@ -96,12 +96,24 @@ const isAccessiable = async (url: string, referer?: string) => {
     }
 }
 
-const enqueueDownload = async (url: string, name: string, _referer?: string,srtPath?: string, _quality?: VideoQuality, _concurrentFragments?: number) => {
+const sanitizeDownloadName = (rawName: string): string => {
+    const base = path.basename(String(rawName ?? "").trim()).replace(/\.mp4$/i, "");
+    const cleaned = base
+        .normalize("NFKC")
+        .replace(/[^a-zA-Z0-9._-]+/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^[._-]+|[._-]+$/g, "");
+
+    return cleaned || `download-${Date.now()}`;
+};
+
+const enqueueDownload = async (url: string, name: string, _referer?: string, srtPath?: string, _quality?: VideoQuality, _concurrentFragments?: number) => {
     const downloadsDir = path.join(process.cwd(), "downloads");
     if (!fs.existsSync(downloadsDir)) {
         fs.mkdirSync(downloadsDir, { recursive: true });
     }
-    const downloadPath = path.join(downloadsDir, `${name}.mp4`);
+    const safeName = sanitizeDownloadName(name);
+    const downloadPath = path.join(downloadsDir, `${safeName}.mp4`);
     const download = await prisma.hLSDownload.create({
         data: {
             url,
@@ -192,4 +204,4 @@ const setDownloadCheckInterval = async () => {
     }, 5000);
 }
 
-export { executeDownload, isAccessiable, enqueueDownload, processNextDownload, isBusy, setDownloadCheckInterval };
+export { executeDownload, isAccessiable, enqueueDownload, processNextDownload, isBusy, setDownloadCheckInterval, sanitizeDownloadName };

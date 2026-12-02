@@ -95,10 +95,13 @@ const runNextJob = async () => {
                 }
             });
             console.error(`Encoding job ${job.id} failed:`, e);
+        } finally {
+            await removeEveryThingRelatedToDownload(job?.hlsDownloadId);
         }
     } catch (error) {
         console.error("Error processing encoding queue:", error);
     } finally {
+
         IS_ENCODING = false;
     }
 };
@@ -222,6 +225,32 @@ export const testSendMessage = async () => {
         console.error("Error sending test message:", err);
         throw err;
     }
+};
+
+const removeEveryThingRelatedToDownload = async (downloadId: number) => {
+    const hlsDownload = await prisma.hLSDownload.findUnique({
+        where: { id: downloadId }
+    });
+    const fileNameWithoutExtension = hlsDownload?.downloadPath?.split('/').pop()?.split('.').slice(0, -1).join('.');
+    if (!hlsDownload) return;
+
+    if (hlsDownload.downloadPath) {
+        fs.unlinkSync(hlsDownload.downloadPath);
+    }
+    if (hlsDownload.srtPath) {
+        fs.unlinkSync(hlsDownload.srtPath);
+    }
+    if (fileNameWithoutExtension) {
+        const encodedDir = path.join(process.cwd(), "encoded");
+        const outputPath = path.join(encodedDir, `${fileNameWithoutExtension}.mp4`);
+        if (fs.existsSync(outputPath)) {
+            fs.unlinkSync(outputPath);
+        }
+    }
+
+    await prisma.hLSDownload.delete({
+        where: { id: downloadId }
+    });
 };
 
 export { enqueueEncodingJob, runNextJob, isBusy, setEncodingCheckInterval };
