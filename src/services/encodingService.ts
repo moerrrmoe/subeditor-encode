@@ -205,12 +205,15 @@ const uploadToTelegram = async (filePath: string) => {
 
     const telegramBot = getBot();
     const { duration, width, height } = await getMetadataOfVideo(filePath);
+    const thumbnailPath = await extractThumbnail(filePath, duration);
     try {
         await telegramBot.api.sendVideo(channelId, new InputFile(filePath), {
             supports_streaming: true,
             ...(duration !== undefined ? { duration } : {}),
             ...(width !== undefined ? { width } : {}),
             ...(height !== undefined ? { height } : {}),
+            ...(thumbnailPath ? { thumbnail: new InputFile(thumbnailPath) } : {}),
+            caption: fileNameWithoutExtension
         });
     } catch (err) {
         console.error("Error uploading to Telegram:", err);
@@ -220,6 +223,10 @@ const uploadToTelegram = async (filePath: string) => {
             console.error("Error sending failure notification to Telegram:", notifyErr);
         }
         throw err;
+    } finally {
+        if (thumbnailPath && fs.existsSync(thumbnailPath)) {
+            fs.unlinkSync(thumbnailPath);
+        }
     }
 };
 
@@ -273,6 +280,30 @@ const getMetadataOfVideo = async (videoPath: string): Promise<VideoMetadata> => 
         width: videoStream?.width,
         height: videoStream?.height,
     };
+};
+
+const extractThumbnail = async (videoPath: string, duration?: number): Promise<string | undefined> => {
+    const baseName = path.basename(videoPath, path.extname(videoPath));
+    const thumbnailPath = path.join(path.dirname(videoPath), `${baseName}-thumb.jpg`);
+    const seekSeconds = duration && duration > 2 ? Math.min(Math.floor(duration * 0.1), 10) : 0;
+
+    try {
+        await execFileAsync("ffmpeg", [
+            "-y",
+            "-nostdin",
+            "-ss", String(seekSeconds),
+            "-i", videoPath,
+            "-vframes", "1",
+            "-vf", "scale=320:320:force_original_aspect_ratio=decrease",
+            "-q:v", "4",
+            thumbnailPath,
+        ]);
+
+        return fs.existsSync(thumbnailPath) ? thumbnailPath : undefined;
+    } catch (err) {
+        console.error("Error extracting thumbnail:", err);
+        return undefined;
+    }
 };
 
 const removeEveryThingRelatedToDownload = async (downloadId: number) => {
