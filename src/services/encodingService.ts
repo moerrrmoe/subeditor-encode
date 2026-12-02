@@ -128,7 +128,7 @@ const encodeVideo = async (hlsDownloadId: number) => {
 
     const videoFilter = [
         `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=24'`,
-        `drawtext=fontfile='${fontFile}':text='ChannelNay.com':x=w-tw-24:y=24:fontsize=22:fontcolor=white@0.85:shadowcolor=black@0.7:shadowx=2:shadowy=2`
+        `drawtext=fontfile='${fontFile}':text='ChannelNay.com':x=w-tw-24:y=24:fontsize=25:fontcolor=white@0.85:shadowcolor=black@0.7:shadowx=2:shadowy=2`
     ].join(",");
 
     const ffmpegArgs = [
