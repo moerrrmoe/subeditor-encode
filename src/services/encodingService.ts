@@ -124,11 +124,18 @@ const encodeVideo = async (hlsDownloadId: number) => {
     fs.mkdirSync(encodedDir, { recursive: true });
     const outputPath = path.join(encodedDir, `${fileNameWithoutExtension}.mp4`);
 
+    const fontFile = `${process.env.FONT}/Pyidaungsu-2.5.3_Bold.ttf`;
+
+    const videoFilter = [
+        `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=24'`,
+        `drawtext=fontfile='${fontFile}':text='ChannelNay.com':x=w-tw-24:y=24:fontsize=22:fontcolor=white@0.85:shadowcolor=black@0.7:shadowx=2:shadowy=2`
+    ].join(",");
+
     const ffmpegArgs = [
         "-y",
         "-nostdin",
         "-i", inputPath,
-        "-vf", `subtitles='${srtPath}':fontsdir='${process.env.FONT}':force_style='FontName=Pyidaungsu,Fontsize=24'`,
+        "-vf", videoFilter,
         "-c:v", "libx264",
         "-c:a", "copy",
         "-preset", "fast",
