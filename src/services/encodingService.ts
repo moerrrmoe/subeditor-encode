@@ -1,8 +1,11 @@
 import { prisma } from "../lib/prisma.js";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 import { Bot, InputFile } from "grammy";
+
+const execFileAsync = promisify(execFile);
 
 let IS_ENCODING: boolean = false;
 let encodingInterval: NodeJS.Timeout | null = null;
@@ -195,13 +198,20 @@ const setEncodingCheckInterval = async () => {
 
 const uploadToTelegram = async (filePath: string) => {
     const channelId = process.env.TELEGRAM_CHANNEL_ID;
+    const fileNameWithoutExtension = filePath.split('/').pop()?.split('.').slice(0, -1).join('.');
     if (!channelId) {
         throw new Error("TELEGRAM_CHANNEL_ID is not set");
     }
 
     const telegramBot = getBot();
+    const { duration, width, height } = await getMetadataOfVideo(filePath);
     try {
-        await telegramBot.api.sendDocument(channelId, new InputFile(filePath));
+        await telegramBot.api.sendVideo(channelId, new InputFile(filePath), {
+            supports_streaming: true,
+            ...(duration !== undefined ? { duration } : {}),
+            ...(width !== undefined ? { width } : {}),
+            ...(height !== undefined ? { height } : {}),
+        });
     } catch (err) {
         console.error("Error uploading to Telegram:", err);
         try {
@@ -225,6 +235,44 @@ export const testSendMessage = async () => {
         console.error("Error sending test message:", err);
         throw err;
     }
+};
+
+interface VideoMetadata {
+    duration?: number;
+    width?: number;
+    height?: number;
+}
+
+const getMetadataOfVideo = async (videoPath: string): Promise<VideoMetadata> => {
+    const { stdout } = await execFileAsync("ffprobe", [
+        "-v", "quiet",
+        "-print_format", "json",
+        "-show_format",
+        "-show_streams",
+        videoPath,
+    ]);
+
+    const parsed = JSON.parse(stdout) as {
+        format?: { duration?: string };
+        streams?: Array<{
+            codec_type?: string;
+            width?: number;
+            height?: number;
+            duration?: string;
+        }>;
+    };
+
+    const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
+    const rawDuration = Number(parsed.format?.duration ?? videoStream?.duration);
+    const duration = Number.isFinite(rawDuration) && rawDuration > 0
+        ? Math.round(rawDuration)
+        : undefined;
+
+    return {
+        duration,
+        width: videoStream?.width,
+        height: videoStream?.height,
+    };
 };
 
 const removeEveryThingRelatedToDownload = async (downloadId: number) => {
